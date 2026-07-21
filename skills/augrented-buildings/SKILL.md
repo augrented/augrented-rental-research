@@ -4,20 +4,20 @@ description: >-
   How to use the Augrented Buildings MCP server effectively across all supported cities.
   Use this skill whenever the user asks about residential buildings, housing violations,
   code enforcement, 311 complaints, landlord portfolios, building risk scores, or anything
-  requiring building data in NYC, San Francisco, Los Angeles, or Austin.
+  requiring building data in NYC, San Francisco, Los Angeles, Austin, or Chicago.
   Also use it when interacting with tools that have names starting with `nyc_`, `sf_`,
-  `la_`, or `austin_`, or when the user mentions BBL, blocklot, APN, geo_id, or building addresses.
+  `la_`, `austin_`, or `chicago_`, or when the user mentions BBL, blocklot, APN, geo_id, PIN, or building addresses.
 ---
 
 # Augrented Buildings Agent Guide
 
 ## Overview
 
-Read-only MCP tools for discovering residential buildings, inspecting risk and complaint metrics, and comparing landlord portfolios across NYC, San Francisco, Los Angeles, and Austin.
+Read-only MCP tools for discovering residential buildings, inspecting risk and complaint metrics, and comparing landlord portfolios across NYC, San Francisco, Los Angeles, Austin, and Chicago.
 
 **Server endpoint:** Streamable HTTP at `/.well-known/mcp-server-card`
 
-**Supported cities:** `nyc`, `sf`, `la`, `austin`
+**Supported cities:** `nyc`, `sf`, `la`, `austin`, `chicago`
 
 **Session model:** The MCP server stores a `selected_city` in session state. Generic tools (`find_buildings`, `get_building_profile`, etc.) route to the right city automatically. If no city is selected, the tool elicits one.
 
@@ -45,6 +45,7 @@ Return a grouped profile. `building_id` is city-specific:
 - **SF** — blocklot
 - **LA** — APN
 - **Austin** — geo_id
+- **Chicago** — PIN (Cook County Property Index Number, 14 digits)
 
 ### `get_building_records(dataset_name, city=None, building_id=None, limit=20)`
 Fetch raw records from a named dataset for the selected building.
@@ -209,6 +210,28 @@ Sorted by violation count.
 
 ---
 
+## Chicago Tool Reference (`chicago_*`)
+
+Chicago is a live, supported city (buildings are browsable under `augrented.com/chicago/...`). The generic city-routed tools (`find_buildings`, `get_building_profile`, `get_building_records`, `find_landlords`, etc.) all route to Chicago when the selected city is `chicago` or `city="chicago"` is passed explicitly.
+
+**Parcel ID:** PIN (Cook County Property Index Number, 14 digits)
+
+### chicago_find_buildings(query, limit=10)
+Search by address fragment, street name, ZIP, or exact PIN. Elicits selection when ambiguous. The same substring-match caveats apply as for other cities — see Common Pitfalls (send a house number + street, and retry with the alternate street-suffix form if the first attempt fails).
+
+### chicago_get_building_profile(pin=None)
+Grouped profile in the same shape as the other cities (identity, physical profile, ownership, risk forecast, complaints and violations, regulatory/permits, and peer context).
+
+### chicago_get_building_records(dataset_name, limit=20, pin=None)
+Fetch raw records from a named Chicago dataset for the selected building. Available `dataset_name` values follow the same building-permits / violations / 311 pattern as the other cities; discover the exact set from a building profile rather than assuming, since the Chicago dataset catalog is still being finalized.
+
+### chicago_find_landlords(name, limit=10)
+### chicago_select_landlord(name)
+### chicago_list_landlord_buildings(landlord_name=None, limit=10)
+Sorted by violation count.
+
+---
+
 ## Agent Workflow Patterns
 
 ### Pattern 1: Find → Profile → Records (any city)
@@ -232,6 +255,7 @@ If the user hasn't selected a city yet, you can call `find_buildings(query, city
 ## Common Pitfalls
 
 - **Do not** send only borough, neighborhood, or ZIP without a house number and street — the search does substring matching on address fields, not geocoding.
+- **Do not** append a trailing city/state qualifier or comma to a house-number + street query (e.g. `"274 Lexington St, San Francisco"`). Because matching is substring-based, the extra text prevents a match against the stored address (which may also be a range like `"272-274 Lexington St"`). Send the bare house number + street, and retry with the alternate street-suffix/direction form (`St`↔`Street`, `W`↔`West`) if the first attempt returns nothing.
 - **Do not** assume a building has a single address — many buildings span multiple frontages. The `selected_building` result only shows the primary address, but the full profile contains the parcel ID needed for records lookup.
 - **Do not** pass an explicit parcel ID to profile/record tools unless the user explicitly overrides — let session state handle the selected building.
 - **Do not** mix city prefixes — after calling `nyc_find_buildings`, only `nyc_*` tools will work on the selected building. If the user switches cities, call `select_city` or the new city's `find_buildings`.
